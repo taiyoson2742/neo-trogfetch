@@ -1,7 +1,8 @@
 # neo-trogfetch
-A simple but detailed neofetch clone written in Bash.
-Notable features include extra details regarding the motherboard and CPU. <br>
-
+A lightweight but detailed terminal system information fetching program written in Bash. 
+Notable features include displaying extra details regarding the motherboard and CPU. <br>
+This project aims to continue developing the now-abandoned trogfetch; https://github.com/jfish871/trogfetch <br>
+<br>
 To use, simply open the file in your terminal, type `chmod +x neo-trogfetch` then run with `./neo-trogfetch`. Simple right? <br>
 **Example Images** <br>
 
@@ -10,8 +11,5 @@ To use, simply open the file in your terminal, type `chmod +x neo-trogfetch` the
 <img width="653" height="1125" alt="image" src="https://github.com/user-attachments/assets/0ef0affd-4040-4489-82f0-4f8cd839455f" />
 <img width="556" height="756" alt="image" src="https://github.com/user-attachments/assets/44ca96a8-aacb-4fdd-8b56-5839f0173c4e" />
 <img width="938" height="160" alt="image" src="https://github.com/user-attachments/assets/0be79f63-cda4-4ee4-ae07-5bb31fbf371f" />
+<br>
 
-
-
-Just use mfetch if you want something in bash that is actually lightweight AND customizable: https://github.com/Nighty3098/mfetch <br>
-This project aims to continue developing the now-abandoned trogfetch; https://github.com/jfish871/trogfetch
