@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-#Copyright Taiyo Hamburg 10.21.26
-#Figure out how the ascii thing works...
+#Copyright Taiyo Hamburg 12.17.26
+#please use the separate configuration file, i added it recently ;3
 
-#fancy text initialization
+#fancy color text initialization
 bold=$(tput bold)
 normal=$(tput sgr0)
 magenta=$(tput setaf 5)
@@ -64,77 +64,108 @@ else
 
 fi
 
-#the part that actually displays the info
-echo
-echo "${bold}${magenta}---- General ----${normal}"
-echo -e 'Name\t| ' $(uname -n)
-echo -e 'Distro\t| ' $(grep -w 'PRETTY_NAME=' /etc/os-release | cut -c13- | tr -d '""' )
-echo -e 'Kernal\t| ' $(uname -rs)
-echo -e 'Uptime\t| ' "$(get_uptime)"
-echo -e 'Mboard\t| ' $mobo
+#the parts that actually display the info, one function per block
+show_general(){
+	echo "${bold}${magenta}---- General ----${normal}"
+	echo -e 'Name\t| ' $(uname -n)
+	echo -e 'Distro\t| ' $(grep -w 'PRETTY_NAME=' /etc/os-release | cut -c13- | tr -d '""' )
+	echo -e 'Kernal\t| ' $(uname -rs)
+	echo -e 'Uptime\t| ' "$(get_uptime)"
+	echo -e 'Mboard\t| ' $mobo
+}
 
-echo
-echo -e "${bold}${orange}---- CPU ----${normal}"
-echo -e 'Model\t| ' $(lscpu | grep -w "Model name:" | cut -c12-)
-echo -e 'Brand\t| ' $(lscpu | grep -w "Vendor ID:" | cut -c11-)
-echo -e 'Arch\t| ' $arch
-echo -e 'Mode(s)\t| ' $(lscpu | grep -w "CPU op-mode(s):" | cut -c16-)
-echo -e 'Speed\t| ' $(lscpu | grep -w "CPU max MHz" | cut -c13- | cut -d "." -f1)"MHz"
-echo -e 'Cores\t| ' $cores
-echo -e 'Threads\t| ' $(($threads*$cores)) 
-echo
-echo "${bold}${yellow}---- GPU ----${normal}"
+show_cpu(){
+	echo -e "${bold}${orange}---- CPU ----${normal}"
+	echo -e 'Model\t| ' $(lscpu | grep -w "Model name:" | cut -c12-)
+	echo -e 'Brand\t| ' $(lscpu | grep -w "Vendor ID:" | cut -c11-)
+	echo -e 'Arch\t| ' $arch
+	echo -e 'Mode(s)\t| ' $(lscpu | grep -w "CPU op-mode(s):" | cut -c16-)
+	echo -e 'Speed\t| ' $(lscpu | grep -w "CPU max MHz" | cut -c13- | cut -d "." -f1)"MHz"
+	echo -e 'Cores\t| ' $cores
+	echo -e 'Threads\t| ' $(($threads*$cores)) 
+}
 
-if command -v lspci >/dev/null 2>&1; then
-	gpu_brand=$(lspci -m | grep "VGA" | cut -d '"' -f8 | cut -d '/' -f2)
-	if [ -n "$model" ]; then
-		gpu_name=$model
+show_gpu(){
+	echo "${bold}${yellow}---- GPU ----${normal}"
+
+	if command -v lspci >/dev/null 2>&1; then
+		gpu_brand=$(lspci -m | grep "VGA" | cut -d '"' -f8 | cut -d '/' -f2)
+		if [ -n "$model" ]; then
+			gpu_name=$model
+		else
+			gpu_name=$(lspci -m | grep 'VGA' | cut -d '"' -f6 | cut -d "[" -f2 | tr -d "]")
+		fi
 	else
-		gpu_name=$(lspci -m | grep 'VGA' | cut -d '"' -f6 | cut -d "[" -f2 | tr -d "]")
+		#no lspci (like for Nix), fall back to sysfs.
+		#this only gives vendor + PCI device id, not the marketing name.
+		gpu_brand=""
+		gpu_name=""
+		for d in /sys/class/drm/card*/device; do
+			[ -r "$d/vendor" ] || continue
+			gpu_brand="$gpu_brand $(vendor_name "$(cat "$d/vendor")")"
+			gpu_name="$gpu_name PCI:$(cat "$d/device" 2>/dev/null)"
+		done
+		[ -n "$model" ] && gpu_name=$model
 	fi
+
+	echo -e 'GPU(s)\t| ' ${gpu_name:-unknown}
+	echo -e 'Brand\t| ' ${gpu_brand:-unknown}
+}
+
+show_ram(){
+	echo "${bold}${pink}---- RAM ----${normal}"
+	echo -e 'Memory\t| ' $(free -h | grep "Mem:" | cut -c5- | tr -s [:blank:] | tr ' ' ':'  | cut -d ':' -f2)"B"
+	echo -e 'Used\t| ' $(free -h | grep "Mem:" | cut -c5- | tr -s [:blank:] | tr ' ' ':'  | cut -d ':' -f3)"B"
+	echo -e 'Free\t| ' $(free -h | grep "Mem:" | cut -c5- | tr -s [:blank:] | tr ' ' ':'  | cut -d ':' -f4)"B"
+}
+
+show_swap(){
+	echo "${bold}${lightblue}---- Swap ----${normal}"
+	echo -e 'Swap\t| ' $(free -h | grep "Swap:" | cut -c6- | tr -s [:blank:] | tr ' ' ':'  | cut -d ':' -f2)"B"
+	echo -e 'Free\t| ' $(free -h | grep "Swap:" | cut -c6- | tr -s [:blank:] | tr ' ' ':'  | cut -d ':' -f4)"B"
+}
+
+show_disk(){
+	if [ "$(uname -s)" = "Linux" ];
+	then
+		echo "${bold}${lightblue}---- Disk(s) ----${normal}"
+		df -h --output=target,size,used,avail -x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs |  tail -n +2 | grep -Ev '^/(boot|nix/store)' |
+		while read -r mount total used free
+		do
+
+			echo "${bold}${lightblue}${mount}${normal}"
+			echo -e 'Total\t| '"${total}B"
+			echo -e 'Used\t| '"${used}B"
+			echo -e 'Free\t| '"${free}B"
+		done
+	fi
+}
+
+show_network(){
+	echo "${bold}${green}---- Network ----${normal}"
+	ipv4=$(ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | paste -sd ' ' -)
+	ipv6=$(ip -6 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | paste -sd ' ' -)
+	echo -e 'IPv4\t| ' "${ipv4:-none}"
+	echo -e 'IPv6\t| ' "${ipv6:-none}"
+}
+
+#read which blocks to show from neo-trogfetch.conf
+#names can be one per line or separated by spaces, they print in the order listed.
+# if there is no config file, every block is shown by default
+conf="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/neo-trogfetch.conf"
+if [ -r "$conf" ]; then
+	blocks=$(sed 's/#.*//' "$conf")
 else
-	#no lspci (e.g. NixOS without pciutils), fall back to sysfs.
-	#this only gives vendor + PCI device id, not the marketing name.
-	gpu_brand=""
-	gpu_name=""
-	for d in /sys/class/drm/card*/device; do
-		[ -r "$d/vendor" ] || continue
-		gpu_brand="$gpu_brand $(vendor_name "$(cat "$d/vendor")")"
-		gpu_name="$gpu_name PCI:$(cat "$d/device" 2>/dev/null)"
-	done
-	[ -n "$model" ] && gpu_name=$model
+	blocks="general cpu gpu ram swap disk network"
 fi
 
-echo -e 'GPU(s)\t| ' ${gpu_name:-unknown}
-echo -e 'Brand\t| ' ${gpu_brand:-unknown}
 echo
-echo "${bold}${pink}---- RAM ----${normal}"
-echo -e 'Memory\t| ' $(free -h | grep "Mem:" | cut -c5- | tr -s [:blank:] | tr ' ' ':'  | cut -d ':' -f2)"B"
-echo -e 'Used\t| ' $(free -h | grep "Mem:" | cut -c5- | tr -s [:blank:] | tr ' ' ':'  | cut -d ':' -f3)"B"
-echo -e 'Free\t| ' $(free -h | grep "Mem:" | cut -c5- | tr -s [:blank:] | tr ' ' ':'  | cut -d ':' -f4)"B"
-echo
-echo "${bold}${lightblue}---- Swap ----${normal}"
-echo -e 'Swap\t| ' $(free -h | grep "Swap:" | cut -c6- | tr -s [:blank:] | tr ' ' ':'  | cut -d ':' -f2)"B"
-echo -e 'Free\t| ' $(free -h | grep "Swap:" | cut -c6- | tr -s [:blank:] | tr ' ' ':'  | cut -d ':' -f4)"B"
-echo
-
-if [ "$(uname -s)" = "Linux" ];
-then
-	echo "${bold}${lightblue}---- Disk(s) ----${normal}"
-	df -h --output=target,size,used,avail -x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs |  tail -n +2 | grep -Ev '^/(boot|nix/store)' |
-	while read -r mount total used free
-	do
-
-		echo "${bold}${lightblue}${mount}${normal}"
-		echo -e 'Total\t| '"${total}B"
-		echo -e 'Used\t| '"${used}B"
-		echo -e 'Free\t| '"${free}B"
-	done
-fi
-echo
-echo "${bold}${green}---- Network ----${normal}"
-ipv4=$(ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | paste -sd ' ' -)
-ipv6=$(ip -6 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | paste -sd ' ' -)
-echo -e 'IPv4\t| ' "${ipv4:-none}"
-echo -e 'IPv6\t| ' "${ipv6:-none}"
+for block in $blocks; do
+	block=${block,,}
+	if declare -F "show_$block" >/dev/null; then
+		"show_$block"
+	else
+		echo "neo-trogfetch: unknown block '$block' in $conf" >&2
+	fi
+done
 echo
